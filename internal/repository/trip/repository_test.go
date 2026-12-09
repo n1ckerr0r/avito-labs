@@ -55,6 +55,7 @@ func cleanupTrip(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+
 		_, _ = pool.Exec(ctx, "DELETE FROM trips WHERE id = $1", id)
 	})
 }

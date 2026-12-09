@@ -25,5 +25,6 @@ func (f *FinisherWithNotifications) Execute(ctx context.Context, id uuid.UUID) (
 	if err == nil {
 		f.hub.Finish(id)
 	}
+
 	return t, err
 }

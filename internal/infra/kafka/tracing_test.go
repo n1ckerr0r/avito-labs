@@ -15,11 +15,15 @@ import (
 
 func TestTraceContextPropagatesThroughHeaders(t *testing.T) {
 	old := otel.GetTextMapPropagator()
+
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	t.Cleanup(func() { otel.SetTextMapPropagator(old) })
+
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
 	ctx, parent := provider.Tracer("test").Start(context.Background(), "publish")
 	r := &kgo.Record{}
 	inject(ctx, r)
@@ -28,6 +32,7 @@ func TestTraceContextPropagatesThroughHeaders(t *testing.T) {
 	_, child := provider.Tracer("test").Start(next, "consume", trace.WithSpanKind(trace.SpanKindConsumer))
 	child.End()
 	parent.End()
+
 	spans := recorder.Ended()
 	require.Len(t, spans, 2)
 	require.Equal(t, spans[1].SpanContext().TraceID(), spans[0].SpanContext().TraceID())

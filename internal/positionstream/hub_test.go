@@ -12,32 +12,42 @@ import (
 func TestSubscribersAndFinish(t *testing.T) {
 	hub := New(2)
 	id := uuid.New()
+
 	a, closeA := hub.Subscribe(id)
 	defer closeA()
+
 	b, closeB := hub.Subscribe(id)
 	defer closeB()
+
 	other, closeOther := hub.Subscribe(uuid.New())
 	defer closeOther()
+
 	hub.Publish(positions.Position{TripID: id, ID: 7})
 	require.Equal(t, int64(7), (<-a.Updates).ID)
 	require.Equal(t, int64(7), (<-b.Updates).ID)
+
 	select {
 	case <-other.Updates:
 		t.Fatal("different trip received position")
 	default:
 	}
+
 	hub.Finish(id)
+
 	select {
 	case <-a.Done:
 	default:
 		t.Fatal("first subscriber still active")
 	}
+
 	select {
 	case <-b.Done:
 	default:
 		t.Fatal("second subscriber still active")
 	}
+
 	require.NoError(t, hub.Err(a))
+
 	select {
 	case <-other.Done:
 		t.Fatal("unrelated stream closed")
@@ -48,10 +58,13 @@ func TestSubscribersAndFinish(t *testing.T) {
 func TestSlowSubscriberDoesNotBlockOthers(t *testing.T) {
 	hub := New(1)
 	id := uuid.New()
+
 	slow, stopSlow := hub.Subscribe(id)
 	defer stopSlow()
+
 	fast, stopFast := hub.Subscribe(id)
 	defer stopFast()
+
 	hub.Publish(positions.Position{TripID: id, ID: 1})
 	<-fast.Updates
 	hub.Publish(positions.Position{TripID: id, ID: 2})

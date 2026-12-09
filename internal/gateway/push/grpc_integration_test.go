@@ -20,8 +20,11 @@ func TestRealPushGRPC(t *testing.T) {
 	if addr == "" {
 		t.Skip("PUSH_GRPC_ADDR is not set")
 	}
+
 	client, err := NewGRPC(addr, 3*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)), noop.NewMeterProvider().Meter("test"))
 	require.NoError(t, err)
+
 	defer client.Close()
+
 	require.NoError(t, client.Request(context.Background(), uuid.New(), uuid.New()))
 }

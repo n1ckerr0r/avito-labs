@@ -26,5 +26,6 @@ func (u *Usecase) Execute(ctx context.Context, id uuid.UUID) (model.Trip, error)
 	if err == nil {
 		u.publisher.PublishCompleted(ctx, t)
 	}
+
 	return t, err
 }

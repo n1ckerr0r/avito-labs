@@ -26,31 +26,39 @@ func TestUsecase_Execute(t *testing.T) {
 			tx := NewMocktxManager(ctrl)
 			tx.EXPECT().Do(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
 			repo.EXPECT().GetForUpdate(gomock.Any(), id).Return(current, getErr)
+
 			if getErr == nil && current.Status == string(trip.StatusActive) {
 				var updated model.Trip
+
 				repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, got model.Trip) error {
 					require.NotNil(t, got.FinishedAt)
+
 					expected := current
 					expected.Status = string(trip.StatusCompleted)
 					expected.FinishedAt = got.FinishedAt
 					assert.Equal(t, expected, got)
 					assert.False(t, got.FinishedAt.Before(got.StartedAt))
 					updated = got
+
 					return updateErr
 				})
+
 				if updateErr == nil {
 					repo.EXPECT().AddStatusHistory(gomock.Any(), id, gomock.Any(), string(trip.StatusCompleted), "trip finished", gomock.Any()).DoAndReturn(func(_ context.Context, _ uuid.UUID, from *string, _, _ string, at time.Time) error {
 						require.NotNil(t, from)
 						assert.Equal(t, string(trip.StatusActive), *from)
 						require.NotNil(t, updated.FinishedAt)
 						assert.Equal(t, *updated.FinishedAt, at)
+
 						return historyErr
 					})
 				}
 			}
+
 			return finish.New(repo, tx)
 		}
 	}
+
 	tests := []struct {
 		name    string
 		setup   func(*testing.T, *gomock.Controller) *finish.Usecase
@@ -65,13 +73,16 @@ func TestUsecase_Execute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			uc := tt.setup(t, gomock.NewController(t))
+
 			got, err := uc.Execute(context.Background(), id)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				return
 			}
+
 			require.NoError(t, err)
 			require.NotNil(t, got.FinishedAt)
+
 			expected := active
 			expected.Status = string(trip.StatusCompleted)
 			expected.FinishedAt = got.FinishedAt

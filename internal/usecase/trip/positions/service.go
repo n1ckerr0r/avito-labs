@@ -43,6 +43,7 @@ func New(repo repository, tx txManager, c canceller, timeout time.Duration, mete
 	if err != nil {
 		return nil, err
 	}
+
 	return &Service{repo: repo, tx: tx, cancel: c, timeout: timeout, saved: counter}, nil
 }
 
@@ -54,15 +55,19 @@ func (s *Service) Add(ctx context.Context, p Position) (Position, error) {
 	if p.TripID == uuid.Nil || p.RecordedAt.IsZero() || p.RecordedAt.After(time.Now().Add(time.Minute)) || math.IsNaN(lat) || math.IsNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180 {
 		return Position{}, &trip.ValidationError{Field: "position", Reason: "invalid coordinates or recorded_at"}
 	}
+
 	err := s.tx.Do(ctx, func(ctx context.Context) error { var err error; p, err = s.repo.Save(ctx, p); return err })
 	if err != nil {
 		return Position{}, err
 	}
+
 	s.cancel.Cancel(ctx, p.TripID)
 	s.saved.Add(ctx, 1)
+
 	if s.notifier != nil {
 		s.notifier.Publish(p)
 	}
+
 	return p, nil
 }
 
@@ -70,7 +75,9 @@ func (s *Service) List(ctx context.Context, id uuid.UUID, from, to *time.Time, l
 	if id == uuid.Nil || limit < 0 || (from != nil && to != nil && from.After(*to)) {
 		return nil, &trip.ValidationError{Field: "filter", Reason: "invalid trip ID, time range or limit"}
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
+
 	return s.repo.List(ctx, id, from, to, limit)
 }

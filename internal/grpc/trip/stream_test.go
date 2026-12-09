@@ -32,19 +32,26 @@ func (g streamGetter) Execute(_ context.Context, id uuid.UUID) (model.Trip, erro
 
 func TestWatchBroadcastFinishAndCancellation(t *testing.T) {
 	defer goleak.VerifyNone(t, goleak.IgnoreCurrent())
+
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer()
 	hub := positionstream.New(4)
 	getter := streamGetter{ready: make(chan struct{}, 3)}
+
 	pb.RegisterTripServiceServer(server, New(nil, getter, nil, nil, hub))
 	go func() { _ = server.Serve(listener) }()
+
 	conn, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	require.NoError(t, err)
+
 	defer func() { _ = conn.Close(); server.Stop(); _ = listener.Close() }()
+
 	client := pb.NewTripServiceClient(conn)
 	id := uuid.New()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
 	a, err := client.WatchTripPositions(ctx, &pb.WatchTripPositionsRequest{TripId: id.String()})
 	require.NoError(t, err)
 	b, err := client.WatchTripPositions(ctx, &pb.WatchTripPositionsRequest{TripId: id.String()})
@@ -52,22 +59,27 @@ func TestWatchBroadcastFinishAndCancellation(t *testing.T) {
 	<-getter.ready
 	<-getter.ready
 	hub.Publish(positions.Position{TripID: id, ID: 42, RecordedAt: time.Now()})
+
 	pa, err := a.Recv()
 	require.NoError(t, err)
 	require.Equal(t, int64(42), pa.Id)
+
 	pbp, err := b.Recv()
 	require.NoError(t, err)
 	require.Equal(t, int64(42), pbp.Id)
 	hub.Finish(id)
+
 	_, err = a.Recv()
 	require.ErrorIs(t, err, io.EOF)
 	_, err = b.Recv()
 	require.ErrorIs(t, err, io.EOF)
+
 	child, cancelChild := context.WithCancel(ctx)
 	c, err := client.WatchTripPositions(child, &pb.WatchTripPositionsRequest{TripId: id.String()})
 	require.NoError(t, err)
 	<-getter.ready
 	cancelChild()
+
 	_, err = c.Recv()
 	require.Error(t, err)
 }
@@ -89,22 +101,27 @@ func (s *blockedStream) Send(*pb.Position) error {
 	close(s.sending)
 	<-s.ctx.Done()
 	close(s.exited)
+
 	return s.ctx.Err()
 }
 
 func TestWatchDisconnectsSlowClient(t *testing.T) {
 	defer goleak.VerifyNone(t, goleak.IgnoreCurrent())
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
 	hub := positionstream.New(1)
 	getter := streamGetter{ready: make(chan struct{}, 1)}
 	server := New(nil, getter, nil, nil, hub)
 	stream := &blockedStream{ctx: ctx, ready: make(chan struct{}), sending: make(chan struct{}), exited: make(chan struct{})}
 	id := uuid.New()
+
 	result := make(chan error, 1)
 	go func() {
 		result <- server.WatchTripPositions(&pb.WatchTripPositionsRequest{TripId: id.String()}, stream)
 	}()
+
 	<-stream.ready
 	hub.Publish(positions.Position{TripID: id, ID: 1})
 	<-stream.sending

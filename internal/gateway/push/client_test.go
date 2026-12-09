@@ -15,9 +15,11 @@ import (
 
 func TestRequest(t *testing.T) {
 	trip, driver := uuid.New(), uuid.New()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPost, r.Method)
 		assert.Equal(t, "/api/v1/push", r.URL.Path)
+
 		var body struct {
 			RecipientID uuid.UUID         `json:"recipient_id"`
 			Kind        string            `json:"kind"`
@@ -30,15 +32,19 @@ func TestRequest(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer server.Close()
+
 	client := New(server.URL, time.Second)
 	defer client.Close()
+
 	require.NoError(t, client.Request(context.Background(), trip, driver))
 }
 
 func TestRequestError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
 	defer server.Close()
+
 	client := New(server.URL, time.Second)
 	defer client.Close()
+
 	require.Error(t, client.Request(context.Background(), uuid.New(), uuid.New()))
 }

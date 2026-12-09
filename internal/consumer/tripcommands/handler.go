@@ -48,28 +48,37 @@ func (h *Handler) Handle(ctx context.Context, data []byte) (bool, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return false, fmt.Errorf("invalid JSON: %w", err)
 	}
+
 	if c.ID == nil || *c.ID == uuid.Nil || c.UserID == nil || c.DriverID == nil || c.Start == nil || c.End == nil || c.Start.Latitude == nil || c.Start.Longitude == nil || c.End.Latitude == nil || c.End.Longitude == nil || c.Price == nil || c.IssuedAt == nil || c.IssuedAt.IsZero() {
 		return false, fmt.Errorf("missing required command field")
 	}
+
 	var duplicate bool
+
 	err := h.tx.Do(ctx, func(ctx context.Context) error {
 		db := postgres.Executor(ctx, h.db)
 		// The transaction-scoped lock serializes concurrent deliveries of one command.
 		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, c.ID.String()); err != nil {
 			return err
 		}
+
 		if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM processed_commands WHERE command_id=$1)`, *c.ID).Scan(&duplicate); err != nil {
 			return err
 		}
+
 		if duplicate {
 			return nil
 		}
+
 		result, err := h.create.Execute(ctx, create.Input{UserID: *c.UserID, DriverID: *c.DriverID, StartPoint: trip.Coordinates{Latitude: *c.Start.Latitude, Longitude: *c.Start.Longitude}, EndPoint: trip.Coordinates{Latitude: *c.End.Latitude, Longitude: *c.End.Longitude}, Price: *c.Price})
 		if err != nil {
 			return err
 		}
+
 		_, err = db.Exec(ctx, `INSERT INTO processed_commands(command_id,trip_id) VALUES ($1,$2)`, *c.ID, result.Trip.ID)
+
 		return err
 	})
+
 	return duplicate, err
 }

@@ -52,6 +52,7 @@ func Load() (Config, error) {
 	// Preserve the previous behavior: ignore surrounding whitespace, and treat
 	// whitespace-only values as absent (including for optional defaults).
 	environment := make(map[string]string)
+
 	for _, entry := range os.Environ() {
 		name, value, _ := strings.Cut(entry, "=")
 		if value = strings.TrimSpace(value); value != "" {
@@ -63,6 +64,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("load environment configuration: %w", err)
 	}
+
 	if cfg.PushHTTPURL == "" && cfg.PushGRPCAddr == "" {
 		return Config{}, fmt.Errorf("PUSH_GRPC_ADDR or PUSH_HTTP_URL is required")
 	}
@@ -91,6 +93,7 @@ func Load() (Config, error) {
 	if cfg.PositionWorkers < 1 || cfg.PositionQueueSize < 1 || cfg.PositionScanBatchSize < 1 {
 		return Config{}, fmt.Errorf("position workers, queue size and batch size must be positive")
 	}
+
 	cfg.LogLevel = strings.ToLower(cfg.LogLevel)
 	switch cfg.LogLevel {
 	case "debug", "info", "warn", "error":
@@ -101,6 +104,7 @@ func Load() (Config, error) {
 	if cfg.DatabaseMaxConns < 1 {
 		return Config{}, fmt.Errorf("DATABASE_MAX_CONNS must be greater than zero")
 	}
+
 	if cfg.DatabaseMinConns < 0 || cfg.DatabaseMinConns > cfg.DatabaseMaxConns {
 		return Config{}, fmt.Errorf("DATABASE_MIN_CONNS must be between zero and DATABASE_MAX_CONNS")
 	}
@@ -110,6 +114,7 @@ func Load() (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("OTEL_EXPORTER_OTLP_PROTOCOL must be http/protobuf or grpc; got %q", cfg.OTELExporterProtocol)
 	}
+
 	switch cfg.OTELTracesSampler {
 	case "always_on", "always_off", "parentbased_always_on", "parentbased_always_off":
 	default:

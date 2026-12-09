@@ -36,6 +36,7 @@ func (c creator) Execute(_ context.Context, _ create.Input) (create.Result, erro
 func (f *fake) Add(_ context.Context, p positions.Position) (positions.Position, error) {
 	f.pos = p
 	p.ID = 5
+
 	return p, f.err
 }
 
@@ -55,15 +56,18 @@ func TestMethods(t *testing.T) {
 	got, err := s.GetTrip(ctx, &pb.GetTripRequest{TripId: id.String()})
 	require.NoError(t, err)
 	require.Equal(t, pb.TripStatus_TRIP_STATUS_ACTIVE, got.Status)
+
 	finished, err := s.FinishTrip(ctx, &pb.FinishTripRequest{TripId: id.String()})
 	require.NoError(t, err)
 	require.Equal(t, id.String(), finished.Id)
 	p, err := s.AddPosition(ctx, &pb.AddPositionRequest{TripId: id.String(), Coordinates: &pb.Coordinates{Latitude: 1}, RecordedAt: timestamppb.New(now)})
 	require.NoError(t, err)
 	require.Equal(t, int64(5), p.Id)
+
 	list, err := s.ListPositions(ctx, &pb.ListPositionsRequest{TripId: id.String()})
 	require.NoError(t, err)
 	require.Len(t, list.Positions, 1)
+
 	_, err = s.GetTrip(ctx, &pb.GetTripRequest{TripId: "bad"})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	_, err = s.AddPosition(ctx, &pb.AddPositionRequest{TripId: id.String()})
@@ -104,6 +108,7 @@ func TestEachMethodMapsDomainErrors(t *testing.T) {
 		f := &fake{err: tc.err}
 		s := New(creator{f}, f, f, f)
 		ctx := context.Background()
+
 		calls := []func() error{
 			func() error {
 				_, err := s.CreateTrip(ctx, &pb.CreateTripRequest{UserId: id, DriverId: id, StartPoint: &pb.Coordinates{}, EndPoint: &pb.Coordinates{}})

@@ -48,6 +48,7 @@ func New(c Creator, g Getter, f Finisher, p Positioner, hubs ...*positionstream.
 	if len(hubs) > 0 {
 		hub = hubs[0]
 	}
+
 	return &Server{create: c, get: g, finish: f, positions: p, hub: hub}
 }
 
@@ -55,6 +56,7 @@ func mapError(err error) error {
 	if err == nil {
 		return nil
 	}
+
 	var v *domain.ValidationError
 	switch {
 	case errors.As(err, &v):
@@ -79,6 +81,7 @@ func parseID(s string) (uuid.UUID, error) {
 	if err != nil || id == uuid.Nil {
 		return uuid.Nil, status.Error(codes.InvalidArgument, "invalid UUID")
 	}
+
 	return id, nil
 }
 
@@ -86,6 +89,7 @@ func timestamp(t time.Time) *timestamppb.Timestamp {
 	if t.IsZero() {
 		return nil
 	}
+
 	return timestamppb.New(t)
 }
 
@@ -97,12 +101,15 @@ func tripProto(t model.Trip) *pb.Trip {
 	case "completed":
 		p.Status = pb.TripStatus_TRIP_STATUS_COMPLETED
 	}
+
 	if t.FinishedAt != nil {
 		p.FinishedAt = timestamp(*t.FinishedAt)
 	}
+
 	if t.LastPositionAt != nil {
 		p.LastPositionAt = timestamp(*t.LastPositionAt)
 	}
+
 	return p
 }
 
@@ -114,18 +121,22 @@ func (s *Server) CreateTrip(ctx context.Context, r *pb.CreateTripRequest) (*pb.T
 	if r == nil || r.StartPoint == nil || r.EndPoint == nil {
 		return nil, status.Error(codes.InvalidArgument, "coordinates required")
 	}
+
 	u, e := parseID(r.UserId)
 	if e != nil {
 		return nil, e
 	}
+
 	d, e := parseID(r.DriverId)
 	if e != nil {
 		return nil, e
 	}
+
 	v, e := s.create.Execute(ctx, create.Input{UserID: u, DriverID: d, StartPoint: domain.Coordinates{Latitude: r.StartPoint.Latitude, Longitude: r.StartPoint.Longitude}, EndPoint: domain.Coordinates{Latitude: r.EndPoint.Latitude, Longitude: r.EndPoint.Longitude}, Price: r.Price})
 	if e != nil {
 		return nil, mapError(e)
 	}
+
 	return tripProto(v.Trip), nil
 }
 
@@ -134,10 +145,12 @@ func (s *Server) GetTrip(ctx context.Context, r *pb.GetTripRequest) (*pb.Trip, e
 	if e != nil {
 		return nil, e
 	}
+
 	v, e := s.get.Execute(ctx, id)
 	if e != nil {
 		return nil, mapError(e)
 	}
+
 	return tripProto(v), nil
 }
 
@@ -146,10 +159,12 @@ func (s *Server) FinishTrip(ctx context.Context, r *pb.FinishTripRequest) (*pb.T
 	if e != nil {
 		return nil, e
 	}
+
 	v, e := s.finish.Execute(ctx, id)
 	if e != nil {
 		return nil, mapError(e)
 	}
+
 	return tripProto(v), nil
 }
 
@@ -158,13 +173,16 @@ func (s *Server) AddPosition(ctx context.Context, r *pb.AddPositionRequest) (*pb
 	if e != nil {
 		return nil, e
 	}
+
 	if r.Coordinates == nil || r.RecordedAt == nil || r.RecordedAt.CheckValid() != nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid position")
 	}
+
 	p, e := s.positions.Add(ctx, positions.Position{TripID: id, Coordinates: model.Coordinates{Latitude: r.Coordinates.Latitude, Longitude: r.Coordinates.Longitude}, RecordedAt: r.RecordedAt.AsTime()})
 	if e != nil {
 		return nil, mapError(e)
 	}
+
 	return positionProto(p), nil
 }
 
@@ -173,6 +191,7 @@ func (s *Server) ListPositions(ctx context.Context, r *pb.ListPositionsRequest) 
 	if e != nil {
 		return nil, e
 	}
+
 	var from, to *time.Time
 	for _, v := range []struct {
 		p      *timestamppb.Timestamp
@@ -182,18 +201,22 @@ func (s *Server) ListPositions(ctx context.Context, r *pb.ListPositionsRequest) 
 			if v.p.CheckValid() != nil {
 				return nil, status.Error(codes.InvalidArgument, "invalid timestamp")
 			}
+
 			t := v.p.AsTime()
 			*v.target = &t
 		}
 	}
+
 	ps, e := s.positions.List(ctx, id, from, to, int(r.Limit))
 	if e != nil {
 		return nil, mapError(e)
 	}
+
 	out := &pb.ListPositionsResponse{Positions: make([]*pb.Position, 0, len(ps))}
 	for _, p := range ps {
 		out.Positions = append(out.Positions, positionProto(p))
 	}
+
 	return out, nil
 }
 
@@ -203,22 +226,29 @@ func (s *Server) WatchTripPositions(req *pb.WatchTripPositionsRequest, stream gr
 	if err != nil {
 		return err
 	}
+
 	if s.hub == nil {
 		return status.Error(codes.Unavailable, "streaming is unavailable")
 	}
+
 	sub, unsubscribe := s.hub.Subscribe(id)
 	defer unsubscribe()
+
 	trip, err := s.get.Execute(stream.Context(), id)
 	if err != nil {
 		return mapError(err)
 	}
+
 	if trip.Status != "active" {
 		return nil
 	}
+
 	if err := stream.SendHeader(metadata.MD{}); err != nil {
 		return err
 	}
+
 	sendErrors := make(chan error, 1)
+
 	go func() {
 		for {
 			select {
@@ -234,6 +264,7 @@ func (s *Server) WatchTripPositions(req *pb.WatchTripPositionsRequest, stream gr
 			}
 		}
 	}()
+
 	select {
 	case <-stream.Context().Done():
 		return status.FromContextError(stream.Context().Err()).Err()
@@ -243,6 +274,7 @@ func (s *Server) WatchTripPositions(req *pb.WatchTripPositionsRequest, stream gr
 		if errors.Is(s.hub.Err(sub), positionstream.ErrSlow) {
 			return status.Error(codes.ResourceExhausted, "subscriber is too slow")
 		}
+
 		return nil
 	}
 }

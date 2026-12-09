@@ -27,19 +27,24 @@ func (c *Client) Request(ctx context.Context, trip, driver uuid.UUID) error {
 	if err != nil {
 		return fmt.Errorf("encode push: %w", err)
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("create push request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
+
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("push transport: %w", err)
 	}
 	defer resp.Body.Close()
+
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("push HTTP status: %d", resp.StatusCode)
 	}
+
 	return nil
 }
 func (c *Client) Close() { c.client.CloseIdleConnections() }

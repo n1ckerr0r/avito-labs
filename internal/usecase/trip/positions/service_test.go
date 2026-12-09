@@ -23,6 +23,7 @@ type fakeRepo struct {
 func (r *fakeRepo) Save(_ context.Context, p Position) (Position, error) {
 	r.saved++
 	p.ID = 10
+
 	return p, r.err
 }
 
@@ -42,15 +43,18 @@ func TestAdd(t *testing.T) {
 	c := &fakeCancel{}
 	s, err := New(r, fakeTx{}, c, time.Second, noop.NewMeterProvider().Meter("test"))
 	require.NoError(t, err)
+
 	valid := Position{TripID: uuid.New(), Coordinates: model.Coordinates{Latitude: 1, Longitude: 2}, RecordedAt: time.Now()}
 	p, err := s.Add(context.Background(), valid)
 	require.NoError(t, err)
 	require.Equal(t, int64(10), p.ID)
 	require.Equal(t, 1, c.calls)
+
 	for _, p := range []Position{{}, {TripID: valid.TripID, RecordedAt: valid.RecordedAt, Coordinates: model.Coordinates{Latitude: math.NaN()}}, {TripID: valid.TripID, RecordedAt: valid.RecordedAt, Coordinates: model.Coordinates{Longitude: 181}}, {TripID: valid.TripID, RecordedAt: time.Now().Add(time.Hour)}} {
 		_, err = s.Add(context.Background(), p)
 		require.Error(t, err)
 	}
+
 	require.Equal(t, 1, r.saved)
 	r.err = errors.New("write failed")
 	_, err = s.Add(context.Background(), valid)
@@ -62,12 +66,15 @@ func TestList(t *testing.T) {
 	r := &fakeRepo{values: []Position{{ID: 1}}}
 	s, err := New(r, fakeTx{}, &fakeCancel{}, time.Second, noop.NewMeterProvider().Meter("test"))
 	require.NoError(t, err)
+
 	id := uuid.New()
 	ps, err := s.List(context.Background(), id, nil, nil, 2)
 	require.NoError(t, err)
 	require.Len(t, ps, 1)
+
 	_, err = s.List(context.Background(), id, nil, nil, -1)
 	require.Error(t, err)
+
 	a, b := time.Now(), time.Now().Add(-time.Hour)
 	_, err = s.List(context.Background(), id, &a, &b, 0)
 	require.Error(t, err)

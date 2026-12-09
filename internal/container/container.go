@@ -89,24 +89,33 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	createUsecase := createuc.New(repo, txManager)
 	getUsecase := getuc.New(repo, cfg.DatabaseQueryTimeout)
 	hub := positionstream.New(32)
-	var finishUsecase grpcserver.Finisher = positionstream.WrapFinisher(finishuc.New(repo, txManager), hub)
-	var bus *kafka.Bus
+
+	var (
+		finishUsecase grpcserver.Finisher = positionstream.WrapFinisher(finishuc.New(repo, txManager), hub)
+		bus           *kafka.Bus
+	)
+
 	if cfg.BrokerBrokers != "" {
 		var brokers []string
+
 		for _, b := range strings.Split(cfg.BrokerBrokers, ",") {
 			if b = strings.TrimSpace(b); b != "" {
 				brokers = append(brokers, b)
 			}
 		}
+
 		if len(brokers) == 0 {
 			return nil, fmt.Errorf("BROKER_BROKERS is empty")
 		}
+
 		bus, err = kafka.New(brokers, cfg.TripEventsTopic, cfg.TripCommandsTopic, cfg.TripCommandsDLQTopic, cfg.ConsumerGroup, logger, meter)
 		if err != nil {
 			return nil, fmt.Errorf("build kafka: %w", err)
 		}
+
 		finishUsecase = finishnotify.New(finishUsecase, bus)
 	}
+
 	create := createhttp.New(createUsecase, tripMetrics, logger)
 	get := gethttp.New(getUsecase)
 	finish := finishhttp.New(finishUsecase, tripMetrics, logger)
@@ -123,30 +132,39 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	} else {
 		pushClient = push.New(cfg.PushHTTPURL, cfg.PushRequestTimeout)
 	}
+
 	worker, err := positions.New(pool, pushClient, logger, meter, otelProviders.TracerProvider.Tracer(meterName), cfg.PositionCheckInterval, cfg.PositionStaleAfter, cfg.PushRequestTimeout, cfg.DatabaseQueryTimeout, cfg.PositionScanBatchSize, cfg.PositionQueueSize, cfg.PositionWorkers)
 	if err != nil {
 		return nil, fmt.Errorf("build position worker: %w", err)
 	}
+
 	positionService, err := positionuc.New(positionrepo.New(pool), txManager, worker, cfg.DatabaseQueryTimeout, meter)
 	if err != nil {
 		return nil, fmt.Errorf("build position handler: %w", err)
 	}
+
 	positionService.SetNotifier(hub)
 	positionHandler := positionhttp.NewWithService(positionService, logger)
+
 	interceptor, err := grpcserver.Interceptor(logger, meter)
 	if err != nil {
 		return nil, fmt.Errorf("build grpc interceptor: %w", err)
 	}
+
 	grpcServer := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler(otelgrpc.WithTracerProvider(otelProviders.TracerProvider), otelgrpc.WithMeterProvider(otelProviders.MeterProvider))), grpc.UnaryInterceptor(interceptor))
 	trippb.RegisterTripServiceServer(grpcServer, grpcserver.New(createUsecase, getUsecase, finishUsecase, positionService, hub))
+
 	healthServer := health.NewServer()
 	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(grpcServer, healthServer)
 	reflection.Register(grpcServer)
+
 	if bus != nil {
 		bus.Start(tripcommands.New(pool, txManager, createUsecase))
 	}
+
 	worker.Start(context.WithoutCancel(ctx))
+
 	apiHandler := router.New(create, get, finish, pool, cfg.DatabaseQueryTimeout)
 	apiHandler.Positions = positionHandler
 	mux := api.HandlerWithOptions(apiHandler, api.ChiServerOptions{
@@ -182,13 +200,17 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		StopStreams: hub.Close,
 		Close: func(ctx context.Context) error {
 			hub.Close()
+
 			workerErr := worker.Stop(ctx)
+
 			var busErr error
 			if bus != nil {
 				busErr = bus.Close(ctx)
 			}
+
 			pushClient.Close()
 			pool.Close()
+
 			return errors.Join(workerErr, busErr, otelProviders.Shutdown(ctx))
 		},
 	}, nil

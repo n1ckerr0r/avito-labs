@@ -9,8 +9,11 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	const shutdownTimeout = "SHUTDOWN_TIMEOUT"
-	const invalid = "invalid"
+	const (
+		shutdownTimeout = "SHUTDOWN_TIMEOUT"
+		invalid         = "invalid"
+	)
+
 	values := map[string]string{
 		"PUSH_HTTP_URL": "http://localhost:8090", "HTTP_ADDR": " :8080 ", "DATABASE_URL": " postgres://localhost/db ",
 		"LOG_LEVEL": " INFO ", shutdownTimeout: "10s",
@@ -43,8 +46,10 @@ func TestLoad(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(tc.name, tc.value)
+
 			_, err := Load()
 			require.Error(t, err)
+
 			if tc.name == shutdownTimeout {
 				assert.Contains(t, err.Error(), "ShutdownTimeout")
 			} else {

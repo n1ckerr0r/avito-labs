@@ -37,6 +37,7 @@ func New(db *pgxpool.Pool, tx txManager, c canceller, timeout time.Duration, m m
 	if err != nil {
 		return nil, err
 	}
+
 	return &Handler{s, logger}, nil
 }
 
@@ -50,8 +51,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 		} `json:"coordinates"`
 		RecordedAt *time.Time `json:"recorded_at"`
 	}
+
 	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
 	dec.DisallowUnknownFields()
+
 	err := dec.Decode(&body)
 	if err == nil {
 		var extra any
@@ -59,15 +62,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 			err = errors.New("invalid JSON")
 		}
 	}
+
 	if err != nil || body.Coordinates == nil || body.Coordinates.Latitude == nil || body.Coordinates.Longitude == nil || body.RecordedAt == nil {
 		httputil.WriteProblem(w, r, 400, httputil.Problem("invalid_request", "Invalid request", "Invalid coordinates or recorded_at", 400))
 		return
 	}
+
 	p, err := h.service.Add(r.Context(), positionuc.Position{TripID: id, Coordinates: model.Coordinates{Latitude: *body.Coordinates.Latitude, Longitude: *body.Coordinates.Longitude}, RecordedAt: *body.RecordedAt})
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
+
 	httputil.WriteJSON(w, 201, toAPI(p))
 }
 
@@ -81,10 +87,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 		h.writeError(w, r, err)
 		return
 	}
+
 	out := make([]api.TripPosition, 0, len(ps))
 	for _, p := range ps {
 		out = append(out, toAPI(p))
 	}
+
 	httputil.WriteJSON(w, 200, api.TripPositionsResponse{Positions: out})
 }
 
@@ -93,5 +101,6 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	if status == 500 {
 		h.logger.ErrorContext(r.Context(), "positions request failed", "error", err)
 	}
+
 	httputil.WriteProblem(w, r, status, problem)
 }

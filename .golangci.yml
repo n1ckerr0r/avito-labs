@@ -37,6 +37,7 @@ linters:
     - unparam
     - unused
     - whitespace
+    - wsl_v5
 
   settings:
     # Слои: домен ничего не знает про инфраструктуру, usecase не знает про транспорт.

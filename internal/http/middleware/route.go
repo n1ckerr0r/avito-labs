@@ -32,6 +32,7 @@ func Route(activeRequests metric.Int64UpDownCounter) func(http.Handler) http.Han
 			}
 
 			attrs := metric.WithAttributes(semconv.HTTPRequestMethodKey.String(r.Method), routeAttr)
+
 			activeRequests.Add(r.Context(), 1, attrs)
 			defer activeRequests.Add(r.Context(), -1, attrs)
 

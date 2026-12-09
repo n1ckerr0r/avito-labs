@@ -56,20 +56,24 @@ func TestUsecase_Execute(t *testing.T) {
 				if err := fn(ctx); err != nil {
 					return err
 				}
+
 				return tt.txErr
 			})
 
 			in := input
 			if tt.withKey {
 				in.IdempotencyKey, in.RequestHash = &key, hash
+
 				existingHash := hash
 				if tt.conflict {
 					existingHash = []byte("different-hash")
 				}
+
 				repo.EXPECT().ClaimIdempotencyKey(gomock.Any(), key, hash).Return(!tt.replay, existingHash, existing.ID, nil)
 			}
 
 			var saved model.Trip
+
 			if tt.replay && !tt.conflict {
 				repo.EXPECT().Get(gomock.Any(), existing.ID).Return(existing, nil)
 			} else if !tt.replay {
@@ -84,16 +88,20 @@ func TestUsecase_Execute(t *testing.T) {
 					assert.Equal(t, string(trip.StatusActive), got.Status)
 					assert.False(t, got.StartedAt.IsZero())
 					assert.Nil(t, got.FinishedAt)
+
 					return tt.createErr
 				})
+
 				if tt.createErr == nil {
 					repo.EXPECT().AddStatusHistory(gomock.Any(), gomock.Any(), nil, string(trip.StatusActive), "trip created", gomock.Any()).DoAndReturn(
 						func(_ context.Context, id uuid.UUID, _ *string, _, _ string, at time.Time) error {
 							assert.Equal(t, saved.ID, id)
 							assert.Equal(t, saved.StartedAt, at)
+
 							return nil
 						},
 					)
+
 					if tt.withKey {
 						repo.EXPECT().CompleteIdempotencyKey(gomock.Any(), key, gomock.Any()).DoAndReturn(func(_ context.Context, _, id uuid.UUID) error {
 							assert.Equal(t, saved.ID, id)
@@ -107,10 +115,13 @@ func TestUsecase_Execute(t *testing.T) {
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Equal(t, create.Result{}, result)
+
 				return
 			}
+
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantCreated, result.Created)
+
 			if tt.replay {
 				assert.Equal(t, existing, result.Trip)
 			} else {

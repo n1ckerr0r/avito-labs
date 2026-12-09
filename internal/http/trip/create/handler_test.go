@@ -57,9 +57,11 @@ func TestHandler_Handle(t *testing.T) {
 			uc := NewMocktripCreator(ctrl)
 			metrics := NewMockmetrics(ctrl)
 			logger := NewMocklogger(ctrl)
+
 			if tt.callUsecase {
 				uc.EXPECT().Execute(gomock.Any(), input).Return(usecase.Result{Trip: tt.result, Created: tt.created}, tt.err)
 			}
+
 			if tt.created {
 				metrics.EXPECT().IncCreated(gomock.Any())
 				logger.EXPECT().InfoContext(gomock.Any(), "trip created", "trip_id", tripID)
@@ -67,15 +69,18 @@ func TestHandler_Handle(t *testing.T) {
 
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/trips", strings.NewReader(tt.body))
 			req.Header.Set("Content-Type", "application/json")
+
 			rec := httptest.NewRecorder()
 			create.New(uc, metrics, logger).Handle(rec, req, api.CreateTripParams{IdempotencyKey: &key})
 
 			assert.Equal(t, tt.wantStatus, rec.Code)
 			assert.Equal(t, tt.wantLocation, rec.Header().Get("Location"))
+
 			if tt.wantCode != "" {
 				var problem api.Problem
 				require.NoError(t, json.NewDecoder(rec.Body).Decode(&problem))
 				assert.Equal(t, tt.wantCode, problem.Code)
+
 				if tt.err != nil && tt.wantStatus == http.StatusInternalServerError {
 					assert.NotContains(t, rec.Body.String(), tt.err.Error())
 				}
