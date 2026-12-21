@@ -4,6 +4,7 @@ package kafka
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -19,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/n1ckerr0r/avito-labs/internal/infra/resilience"
 	"github.com/n1ckerr0r/avito-labs/internal/model"
 )
 
@@ -26,7 +29,9 @@ type Handler interface {
 	Handle(context.Context, []byte) (bool, error)
 }
 type Bus struct {
+	publishTimeout               time.Duration
 	producer                     *kgo.Client
+	retry                        resilience.Backoff
 	brokers                      []string
 	events, commands, dlq, group string
 	logger                       *slog.Logger
@@ -36,8 +41,8 @@ type Bus struct {
 	done                         chan struct{}
 }
 
-func New(brokers []string, events, commands, dlq, group string, logger *slog.Logger, m metric.Meter) (*Bus, error) {
-	p, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.RecordDeliveryTimeout(5*time.Second))
+func New(brokers []string, events, commands, dlq, group string, logger *slog.Logger, m metric.Meter, publishTimeout time.Duration) (*Bus, error) {
+	p, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.RecordDeliveryTimeout(publishTimeout), kgo.RecordRetries(0))
 	if err != nil {
 		return nil, err
 	}
@@ -93,8 +98,10 @@ func New(brokers []string, events, commands, dlq, group string, logger *slog.Log
 		return nil, err
 	}
 
-	return &Bus{producer: p, brokers: brokers, events: events, commands: commands, dlq: dlq, group: group, logger: logger, published: pub, consumed: con, duration: dur, done: make(chan struct{})}, nil
+	return &Bus{publishTimeout: publishTimeout, producer: p, brokers: brokers, events: events, commands: commands, dlq: dlq, group: group, logger: logger, published: pub, consumed: con, duration: dur, done: make(chan struct{})}, nil
 }
+
+func (b *Bus) SetRetry(policy resilience.Backoff) { b.retry = policy }
 
 func (b *Bus) PublishCompleted(ctx context.Context, t model.Trip) {
 	ctx, span := otel.Tracer("trip-service/kafka").Start(ctx, "publish", trace.WithSpanKind(trace.SpanKindProducer), trace.WithAttributes(attribute.String("messaging.destination.name", b.events)))
@@ -116,12 +123,13 @@ func (b *Bus) PublishCompleted(ctx context.Context, t model.Trip) {
 	start := time.Now()
 
 	if err == nil {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), b.publishTimeout)
 		defer cancel()
 
 		record := &kgo.Record{Topic: b.events, Key: []byte(t.ID.String()), Value: payload, Headers: []kgo.RecordHeader{{Key: "event_type", Value: []byte("trip.completed")}, {Key: "event_id", Value: []byte(id)}, {Key: "content-type", Value: []byte("application/json")}}}
 		inject(ctx, record)
-		err = b.producer.ProduceSync(ctx, record).FirstErr()
+
+		err = b.publish(ctx, record)
 	}
 
 	result := "ok"
@@ -213,7 +221,7 @@ func (b *Bus) consume(ctx context.Context, h Handler) error {
 							headers = append(headers, kgo.RecordHeader{Key: k, Value: []byte(v)})
 						}
 
-						e = b.producer.ProduceSync(workCtx, &kgo.Record{Topic: b.dlq, Key: r.Key, Value: r.Value, Headers: headers}).FirstErr()
+						e = b.publish(workCtx, &kgo.Record{Topic: b.dlq, Key: r.Key, Value: r.Value, Headers: headers})
 					}
 
 					if e == nil {
@@ -283,4 +291,20 @@ func extract(ctx context.Context, r *kgo.Record) context.Context {
 	}
 
 	return otel.GetTextMapPropagator().Extract(ctx, carrier)
+}
+
+func (b *Bus) publish(ctx context.Context, record *kgo.Record) error {
+	ctx, cancel := context.WithTimeout(ctx, b.publishTimeout)
+	defer cancel()
+
+	policy := b.retry
+	if policy.Attempts == 0 {
+		policy = resilience.Backoff{Attempts: 1}
+	}
+
+	return resilience.Do(ctx, resilience.RealClock{}, policy, func(err error) bool {
+		return kerr.IsRetriable(err) || resilience.Retryable(err) || errors.Is(err, kgo.ErrRecordRetries) || errors.Is(err, kgo.ErrRecordTimeout)
+	}, func(ctx context.Context) error {
+		return b.producer.ProduceSync(ctx, record).FirstErr()
+	})
 }

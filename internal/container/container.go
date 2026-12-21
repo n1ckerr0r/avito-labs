@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -30,9 +31,11 @@ import (
 	finishhttp "github.com/n1ckerr0r/avito-labs/internal/http/trip/finish"
 	gethttp "github.com/n1ckerr0r/avito-labs/internal/http/trip/get"
 	positionhttp "github.com/n1ckerr0r/avito-labs/internal/http/trip/positions"
+	"github.com/n1ckerr0r/avito-labs/internal/infra/cache"
 	"github.com/n1ckerr0r/avito-labs/internal/infra/kafka"
 	"github.com/n1ckerr0r/avito-labs/internal/infra/postgres"
 	"github.com/n1ckerr0r/avito-labs/internal/infra/postgres/transaction"
+	"github.com/n1ckerr0r/avito-labs/internal/infra/resilience"
 	"github.com/n1ckerr0r/avito-labs/internal/infra/telemetry"
 	"github.com/n1ckerr0r/avito-labs/internal/positionstream"
 	positionrepo "github.com/n1ckerr0r/avito-labs/internal/repository/positions"
@@ -83,11 +86,18 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, fmt.Errorf("build http.server.active_requests counter: %w", err)
 	}
 
-	txManager := transaction.New(pool, cfg.DatabaseQueryTimeout)
 	repo := repotrip.New(pool)
 
+	tripCache, err := cache.New(repo, cfg.CacheShards, cfg.CacheMaxEntries, cfg.CacheTTL, time.Now, meter)
+	if err != nil {
+		return nil, fmt.Errorf("build cache: %w", err)
+	}
+
+	txManager := cache.WrapTransactions(transaction.New(pool, cfg.DatabaseQueryTimeout), tripCache)
+	retryPolicy := resilience.Backoff{Attempts: cfg.PushRetryMaxAttempts, Initial: cfg.PushBackoffInitial, Max: cfg.PushBackoffMax, Multiplier: cfg.PushBackoffMultiplier, Jitter: cfg.PushBackoffJitter}
+
 	createUsecase := createuc.New(repo, txManager)
-	getUsecase := getuc.New(repo, cfg.DatabaseQueryTimeout)
+	getUsecase := getuc.New(tripCache, cfg.DatabaseQueryTimeout)
 	hub := positionstream.New(32)
 
 	var (
@@ -108,11 +118,12 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 			return nil, fmt.Errorf("BROKER_BROKERS is empty")
 		}
 
-		bus, err = kafka.New(brokers, cfg.TripEventsTopic, cfg.TripCommandsTopic, cfg.TripCommandsDLQTopic, cfg.ConsumerGroup, logger, meter)
+		bus, err = kafka.New(brokers, cfg.TripEventsTopic, cfg.TripCommandsTopic, cfg.TripCommandsDLQTopic, cfg.ConsumerGroup, logger, meter, cfg.KafkaPublishTimeout)
 		if err != nil {
 			return nil, fmt.Errorf("build kafka: %w", err)
 		}
 
+		bus.SetRetry(retryPolicy)
 		finishUsecase = finishnotify.New(finishUsecase, bus)
 	}
 
@@ -133,7 +144,16 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		pushClient = push.New(cfg.PushHTTPURL, cfg.PushRequestTimeout)
 	}
 
-	worker, err := positions.New(pool, pushClient, logger, meter, otelProviders.TracerProvider.Tracer(meterName), cfg.PositionCheckInterval, cfg.PositionStaleAfter, cfg.PushRequestTimeout, cfg.DatabaseQueryTimeout, cfg.PositionScanBatchSize, cfg.PositionQueueSize, cfg.PositionWorkers)
+	protectedPush, err := push.NewResilient(ctx, pushClient, push.Policy{
+		Backoff: retryPolicy, RPS: cfg.PushRateLimitRPS, Burst: cfg.PushRateLimitBurst,
+		BreakerFailures: cfg.PushBreakerFailures, BreakerSuccesses: cfg.PushBreakerSuccesses,
+		BreakerPause: cfg.PushBreakerPause, Budget: cfg.PushTaskTimeout,
+	}, meter)
+	if err != nil {
+		return nil, fmt.Errorf("build push policies: %w", err)
+	}
+
+	worker, err := positions.New(pool, protectedPush, logger, meter, otelProviders.TracerProvider.Tracer(meterName), cfg.PositionCheckInterval, cfg.PositionStaleAfter, cfg.PushTaskTimeout, cfg.DatabaseQueryTimeout, cfg.PositionScanBatchSize, cfg.PositionQueueSize, cfg.PositionWorkers)
 	if err != nil {
 		return nil, fmt.Errorf("build position worker: %w", err)
 	}
@@ -162,6 +182,11 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	if bus != nil {
 		bus.Start(tripcommands.New(pool, txManager, createUsecase))
 	}
+
+	cacheCtx, stopCache := context.WithCancel(context.WithoutCancel(ctx))
+
+	cacheDone := make(chan struct{})
+	go func() { defer close(cacheDone); tripCache.Run(cacheCtx) }()
 
 	worker.Start(context.WithoutCancel(ctx))
 
@@ -200,6 +225,9 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		StopStreams: hub.Close,
 		Close: func(ctx context.Context) error {
 			hub.Close()
+
+			stopCache()
+			<-cacheDone
 
 			workerErr := worker.Stop(ctx)
 

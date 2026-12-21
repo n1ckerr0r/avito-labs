@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/n1ckerr0r/avito-labs/internal/infra/resilience"
 )
 
 type Client struct {
@@ -42,7 +45,27 @@ func (c *Client) Request(ctx context.Context, trip, driver uuid.UUID) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("push HTTP status: %d", resp.StatusCode)
+		err := fmt.Errorf("push HTTP status: %d", resp.StatusCode)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+			var delay time.Duration
+
+			validAfter := false
+
+			if resp.StatusCode == http.StatusTooManyRequests {
+				value := resp.Header.Get("Retry-After")
+				if seconds, e := strconv.Atoi(value); e == nil && seconds >= 0 {
+					delay = time.Duration(seconds) * time.Second
+					validAfter = true
+				} else if at, e := http.ParseTime(value); e == nil {
+					delay = max(0, time.Until(at))
+					validAfter = true
+				}
+			}
+
+			return &resilience.RetryError{Cause: err, After: delay, HasAfter: validAfter}
+		}
+
+		return err
 	}
 
 	return nil

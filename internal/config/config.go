@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -12,6 +13,22 @@ import (
 
 // Config contains application settings loaded from environment variables.
 type Config struct {
+	KafkaPublishTimeout   time.Duration `env:"KAFKA_PUBLISH_TIMEOUT" envDefault:"5s"`
+	PushRetryMaxAttempts  int           `env:"PUSH_RETRY_MAX_ATTEMPTS" envDefault:"3"`
+	PushBackoffInitial    time.Duration `env:"PUSH_BACKOFF_INITIAL" envDefault:"100ms"`
+	PushBackoffMax        time.Duration `env:"PUSH_BACKOFF_MAX" envDefault:"2s"`
+	PushBackoffMultiplier float64       `env:"PUSH_BACKOFF_MULTIPLIER" envDefault:"2"`
+	PushBackoffJitter     float64       `env:"PUSH_BACKOFF_JITTER" envDefault:"0.2"`
+	PushRateLimitRPS      float64       `env:"PUSH_RATE_LIMIT_RPS" envDefault:"10"`
+	PushRateLimitBurst    int           `env:"PUSH_RATE_LIMIT_BURST" envDefault:"10"`
+	PushTaskTimeout       time.Duration `env:"PUSH_TASK_TIMEOUT" envDefault:"3s"`
+	PushBreakerFailures   int           `env:"PUSH_BREAKER_FAILURES" envDefault:"5"`
+	PushBreakerSuccesses  int           `env:"PUSH_BREAKER_SUCCESSES" envDefault:"2"`
+	PushBreakerPause      time.Duration `env:"PUSH_BREAKER_PAUSE" envDefault:"10s"`
+	CacheShards           int           `env:"CACHE_SHARDS" envDefault:"16"`
+	CacheMaxEntries       int           `env:"CACHE_MAX_ENTRIES" envDefault:"10000"`
+	CacheTTL              time.Duration `env:"CACHE_TTL" envDefault:"30s"`
+
 	GRPCAddr              string        `env:"GRPC_ADDR" envDefault:":9091"`
 	BrokerBrokers         string        `env:"BROKER_BROKERS"`
 	TripEventsTopic       string        `env:"TRIP_EVENTS_TOPIC" envDefault:"trip.events.v1"`
@@ -94,6 +111,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("position workers, queue size and batch size must be positive")
 	}
 
+	if err := cfg.validateResilience(); err != nil {
+		return Config{}, err
+	}
+
 	cfg.LogLevel = strings.ToLower(cfg.LogLevel)
 	switch cfg.LogLevel {
 	case "debug", "info", "warn", "error":
@@ -123,3 +144,34 @@ func Load() (Config, error) {
 
 	return cfg, nil
 }
+
+func (cfg Config) validateResilience() error {
+	checks := []struct {
+		name  string
+		valid bool
+	}{
+		{"KAFKA_PUBLISH_TIMEOUT", cfg.KafkaPublishTimeout > 0},
+		{"PUSH_RETRY_MAX_ATTEMPTS", cfg.PushRetryMaxAttempts > 0},
+		{"PUSH_BACKOFF_INITIAL", cfg.PushBackoffInitial > 0},
+		{"PUSH_BACKOFF_MAX (must be >= initial)", cfg.PushBackoffMax >= cfg.PushBackoffInitial},
+		{"PUSH_BACKOFF_MULTIPLIER (must be finite and >= 1)", finite(cfg.PushBackoffMultiplier) && cfg.PushBackoffMultiplier >= 1},
+		{"PUSH_BACKOFF_JITTER (must be in [0,1])", finite(cfg.PushBackoffJitter) && cfg.PushBackoffJitter >= 0 && cfg.PushBackoffJitter <= 1},
+		{"PUSH_RATE_LIMIT_RPS", finite(cfg.PushRateLimitRPS) && cfg.PushRateLimitRPS > 0},
+		{"PUSH_RATE_LIMIT_BURST", cfg.PushRateLimitBurst > 0},
+		{"PUSH_TASK_TIMEOUT", cfg.PushTaskTimeout > 0},
+		{"PUSH_BREAKER_FAILURES", cfg.PushBreakerFailures > 0},
+		{"PUSH_BREAKER_SUCCESSES", cfg.PushBreakerSuccesses > 0},
+		{"PUSH_BREAKER_PAUSE", cfg.PushBreakerPause > 0},
+		{"CACHE_SHARDS", cfg.CacheShards > 0},
+		{"CACHE_MAX_ENTRIES (must cover all shards)", cfg.CacheMaxEntries >= cfg.CacheShards},
+		{"CACHE_TTL", cfg.CacheTTL > 0},
+	}
+	for _, check := range checks {
+		if !check.valid {
+			return fmt.Errorf("invalid %s: expected a positive value within the documented bounds", check.name)
+		}
+	}
+
+	return nil
+}
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
