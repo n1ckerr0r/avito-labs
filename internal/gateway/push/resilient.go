@@ -94,4 +94,7 @@ func (r *Resilient) Request(ctx context.Context, trip, driver uuid.UUID) error {
 		return err
 	})
 }
-func (r *Resilient) Close() { r.next.Close() }
+
+func (r *Resilient) Close() {
+	r.next.Close()
+}

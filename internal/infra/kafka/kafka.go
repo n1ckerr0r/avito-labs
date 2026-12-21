@@ -101,7 +101,9 @@ func New(brokers []string, events, commands, dlq, group string, logger *slog.Log
 	return &Bus{publishTimeout: publishTimeout, producer: p, brokers: brokers, events: events, commands: commands, dlq: dlq, group: group, logger: logger, published: pub, consumed: con, duration: dur, done: make(chan struct{})}, nil
 }
 
-func (b *Bus) SetRetry(policy resilience.Backoff) { b.retry = policy }
+func (b *Bus) SetRetry(policy resilience.Backoff) {
+	b.retry = policy
+}
 
 func (b *Bus) PublishCompleted(ctx context.Context, t model.Trip) {
 	ctx, span := otel.Tracer("trip-service/kafka").Start(ctx, "publish", trace.WithSpanKind(trace.SpanKindProducer), trace.WithAttributes(attribute.String("messaging.destination.name", b.events)))

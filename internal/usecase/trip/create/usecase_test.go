@@ -34,7 +34,7 @@ func TestUsecase_Create(t *testing.T) {
 	})
 	result, err := create.New(repo, tx).Execute(context.Background(), input)
 	require.NoError(t, err)
-	assert.Equal(t, true, result.Created)
+	assert.True(t, result.Created)
 	assert.Equal(t, *saved, result.Trip)
 }
 
@@ -62,7 +62,7 @@ func TestUsecase_CreateWithKey(t *testing.T) {
 	repo.EXPECT().CompleteIdempotencyKey(gomock.Any(), key, gomock.Any()).DoAndReturn(func(_ context.Context, _, id uuid.UUID) error { assert.Equal(t, saved.ID, id); return nil })
 	result, err := create.New(repo, tx).Execute(context.Background(), input)
 	require.NoError(t, err)
-	assert.Equal(t, true, result.Created)
+	assert.True(t, result.Created)
 	assert.Equal(t, *saved, result.Trip)
 }
 
@@ -83,7 +83,7 @@ func TestUsecase_Replay(t *testing.T) {
 	repo.EXPECT().Get(gomock.Any(), existing.ID).Return(existing, nil)
 	result, err := create.New(repo, tx).Execute(context.Background(), input)
 	require.NoError(t, err)
-	assert.Equal(t, false, result.Created)
+	assert.False(t, result.Created)
 	assert.Equal(t, existing, result.Trip)
 }
 

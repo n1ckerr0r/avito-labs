@@ -66,4 +66,7 @@ func (c *GRPCClient) Request(ctx context.Context, trip, driver uuid.UUID) error 
 
 	return nil
 }
-func (c *GRPCClient) Close() { _ = c.conn.Close() }
+
+func (c *GRPCClient) Close() {
+	_ = c.conn.Close()
+}

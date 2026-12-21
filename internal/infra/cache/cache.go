@@ -170,8 +170,7 @@ func (c *Cache) Get(ctx context.Context, id uuid.UUID) (model.Trip, error) {
 	return clone(t), err
 }
 
-// Clear invalidates all shards after a committed write, including in-flight loads.
-// Conservative invalidation covers nested Kafka command transactions as well.
+// Clear invalidates all shards after a committed write, including in-flight loads. Conservative invalidation covers nested Kafka command transactions as well.
 func (c *Cache) Clear(ctx context.Context) {
 	for i := range c.shards {
 		s := &c.shards[i]

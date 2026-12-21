@@ -66,8 +66,7 @@ type Config struct {
 
 // Load reads and validates the required service configuration from the environment.
 func Load() (Config, error) {
-	// Preserve the previous behavior: ignore surrounding whitespace, and treat
-	// whitespace-only values as absent (including for optional defaults).
+	// Preserve the previous behavior: ignore surrounding whitespace, and treat whitespace-only values as absent (including for optional defaults).
 	environment := make(map[string]string)
 
 	for _, entry := range os.Environ() {
@@ -174,4 +173,7 @@ func (cfg Config) validateResilience() error {
 
 	return nil
 }
-func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+func finite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}

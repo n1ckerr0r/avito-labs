@@ -10,12 +10,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Route labels the span and otelhttp's own metrics with the matched chi
-// route pattern, and tracks http.server.active_requests. It must run after
-// chi has resolved routing, so it is registered via
-// api.ChiServerOptions.Middlewares rather than wrapping the whole mux: that
-// is the only place the route pattern is known, and symmetric labels on an
-// up-down counter require knowing it at both increment and decrement.
+// Route labels the span and otelhttp's own metrics with the matched chi route pattern, and tracks http.server.active_requests. It must run after chi has resolved routing, so it is registered via api.ChiServerOptions.Middlewares rather than wrapping the whole mux: that is the only place the route pattern is known, and symmetric labels on an up-down counter require knowing it at both increment and decrement.
 func Route(activeRequests metric.Int64UpDownCounter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

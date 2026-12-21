@@ -20,7 +20,10 @@ type Usecase struct {
 	publisher Publisher
 }
 
-func New(f Finisher, p Publisher) *Usecase { return &Usecase{f, p} }
+func New(f Finisher, p Publisher) *Usecase {
+	return &Usecase{f, p}
+}
+
 func (u *Usecase) Execute(ctx context.Context, id uuid.UUID) (model.Trip, error) {
 	t, err := u.finish.Execute(ctx, id)
 	if err == nil {

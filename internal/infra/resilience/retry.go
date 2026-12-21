@@ -17,7 +17,10 @@ type Clock interface {
 }
 type RealClock struct{}
 
-func (RealClock) Now() time.Time { return time.Now() }
+func (RealClock) Now() time.Time {
+	return time.Now()
+}
+
 func (RealClock) Wait(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
@@ -47,8 +50,14 @@ type RetryError struct {
 	HasAfter bool
 }
 
-func (e *RetryError) Error() string { return e.Cause.Error() }
-func (e *RetryError) Unwrap() error { return e.Cause }
+func (e *RetryError) Error() string {
+	return e.Cause.Error()
+}
+
+func (e *RetryError) Unwrap() error {
+	return e.Cause
+}
+
 func Retryable(err error) bool {
 	var (
 		retry   *RetryError

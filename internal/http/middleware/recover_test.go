@@ -21,7 +21,9 @@ type captureLogger struct {
 	args     [][]any
 }
 
-func (l *captureLogger) InfoContext(context.Context, string, ...any) {}
+func (l *captureLogger) InfoContext(context.Context, string, ...any) {
+}
+
 func (l *captureLogger) ErrorContext(ctx context.Context, msg string, args ...any) {
 	l.contexts = append(l.contexts, ctx)
 	l.messages = append(l.messages, msg)

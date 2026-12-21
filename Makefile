@@ -20,6 +20,7 @@ test-integration:
 	go test ./... -tags=integration -race -count=1
 
 lint:
+	go run ./scripts/check-function-style
 	golangci-lint run
 
 install-tools:

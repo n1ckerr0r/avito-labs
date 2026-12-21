@@ -159,8 +159,7 @@ func TestRepository_IdempotencyKey_ClaimAndComplete(t *testing.T) {
 	assert.Equal(t, tr.ID, existingTripID)
 }
 
-// TestRepository_Create_RollsBackOnError verifies that a failing second
-// insert in the same transaction leaves no trace of the first.
+// TestRepository_Create_RollsBackOnError verifies that a failing second insert in the same transaction leaves no trace of the first.
 func TestRepository_Create_RollsBackOnError(t *testing.T) {
 	pool := newTestPool(t)
 	repo := trip.New(pool)

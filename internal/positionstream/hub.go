@@ -75,7 +75,14 @@ func (h *Hub) removeLocked(id uuid.UUID, s *Subscription, err error) {
 	s.err = err
 	close(s.Done)
 }
-func (h *Hub) Err(s *Subscription) error { h.mu.Lock(); defer h.mu.Unlock(); return s.err }
+
+func (h *Hub) Err(s *Subscription) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	return s.err
+}
+
 func (h *Hub) Publish(p positions.Position) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

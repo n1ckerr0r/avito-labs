@@ -28,7 +28,7 @@ func TestSubscribersAndFinish(t *testing.T) {
 
 	select {
 	case <-other.Updates:
-		t.Fatal("different trip received position")
+		require.FailNow(t, "different trip received position")
 	default:
 	}
 
@@ -37,20 +37,20 @@ func TestSubscribersAndFinish(t *testing.T) {
 	select {
 	case <-a.Done:
 	default:
-		t.Fatal("first subscriber still active")
+		require.FailNow(t, "first subscriber still active")
 	}
 
 	select {
 	case <-b.Done:
 	default:
-		t.Fatal("second subscriber still active")
+		require.FailNow(t, "second subscriber still active")
 	}
 
 	require.NoError(t, hub.Err(a))
 
 	select {
 	case <-other.Done:
-		t.Fatal("unrelated stream closed")
+		require.FailNow(t, "unrelated stream closed")
 	default:
 	}
 }

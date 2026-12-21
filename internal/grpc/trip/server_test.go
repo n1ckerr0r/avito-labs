@@ -25,7 +25,9 @@ type fake struct {
 	pos  positions.Position
 }
 
-func (f *fake) Execute(_ context.Context, _ uuid.UUID) (model.Trip, error) { return f.trip, f.err }
+func (f *fake) Execute(_ context.Context, _ uuid.UUID) (model.Trip, error) {
+	return f.trip, f.err
+}
 
 type creator struct{ f *fake }
 

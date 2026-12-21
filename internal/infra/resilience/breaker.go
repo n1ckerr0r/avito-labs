@@ -40,8 +40,7 @@ func (b *Breaker) set(state string) {
 	b.transition(state)
 }
 
-// Acquire returns an outcome callback tied to the current generation.
-// Late results from a previous state cannot close a newly opened circuit.
+// Acquire returns an outcome callback tied to the current generation. Late results from a previous state cannot close a newly opened circuit.
 func (b *Breaker) Acquire() (func(bool), bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

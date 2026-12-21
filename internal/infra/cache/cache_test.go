@@ -96,7 +96,9 @@ type countingCounter struct {
 	arrived chan struct{}
 }
 
-func (c countingCounter) Add(context.Context, int64, ...metric.AddOption) { c.arrived <- struct{}{} }
+func (c countingCounter) Add(context.Context, int64, ...metric.AddOption) {
+	c.arrived <- struct{}{}
+}
 
 func TestSingleFlight100Misses(t *testing.T) {
 	defer goleak.VerifyNone(t)

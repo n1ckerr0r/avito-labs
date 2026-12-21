@@ -29,7 +29,9 @@ type Ticker interface {
 }
 type realTicker struct{ *time.Ticker }
 
-func (t realTicker) Chan() <-chan time.Time { return t.C }
+func (t realTicker) Chan() <-chan time.Time {
+	return t.C
+}
 
 type queryer interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -87,7 +89,11 @@ func New(db *pgxpool.Pool, gateway Gateway, logger *slog.Logger, meter metric.Me
 
 	return p, nil
 }
-func (p *Pool) Start(ctx context.Context) { p.start(ctx, realTicker{time.NewTicker(p.interval)}) }
+
+func (p *Pool) Start(ctx context.Context) {
+	p.start(ctx, realTicker{time.NewTicker(p.interval)})
+}
+
 func (p *Pool) start(ctx context.Context, ticker Ticker) {
 	scanCtx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel

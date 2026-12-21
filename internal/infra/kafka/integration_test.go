@@ -77,8 +77,7 @@ func TestEndToEnd(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return pool.QueryRow(ctx, `SELECT trip_id::text FROM processed_commands WHERE command_id=$1`, id).Scan(&tripID) == nil
 	}, 20*time.Second, 100*time.Millisecond)
-	// The duplicate and the malformed record are in the log after the first command.
-	// Wait for the DLQ and then check that the inbox contains exactly one row.
+	// The duplicate and the malformed record are in the log after the first command. Wait for the DLQ and then check that the inbox contains exactly one row.
 	foundDLQ := false
 	for !foundDLQ && ctx.Err() == nil {
 		fetches := reader.PollRecords(ctx, 100)

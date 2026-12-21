@@ -91,12 +91,30 @@ type blockedStream struct {
 	exited  chan struct{}
 }
 
-func (s *blockedStream) SetHeader(metadata.MD) error  { return nil }
-func (s *blockedStream) SendHeader(metadata.MD) error { close(s.ready); return nil }
-func (s *blockedStream) SetTrailer(metadata.MD)       {}
-func (s *blockedStream) Context() context.Context     { return s.ctx }
-func (s *blockedStream) SendMsg(any) error            { return nil }
-func (s *blockedStream) RecvMsg(any) error            { return nil }
+func (s *blockedStream) SetHeader(metadata.MD) error {
+	return nil
+}
+
+func (s *blockedStream) SendHeader(metadata.MD) error {
+	close(s.ready)
+	return nil
+}
+
+func (s *blockedStream) SetTrailer(metadata.MD) {
+}
+
+func (s *blockedStream) Context() context.Context {
+	return s.ctx
+}
+
+func (s *blockedStream) SendMsg(any) error {
+	return nil
+}
+
+func (s *blockedStream) RecvMsg(any) error {
+	return nil
+}
+
 func (s *blockedStream) Send(*pb.Position) error {
 	close(s.sending)
 	<-s.ctx.Done()

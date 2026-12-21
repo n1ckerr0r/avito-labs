@@ -15,16 +15,26 @@ import (
 	"go.uber.org/goleak"
 )
 
-func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
+func TestMain(m *testing.M) {
+	goleak.VerifyTestMain(m)
+}
 
 type fakeGateway struct{ calls chan uuid.UUID }
 
-func (g fakeGateway) Request(_ context.Context, id, _ uuid.UUID) error { g.calls <- id; return nil }
+func (g fakeGateway) Request(_ context.Context, id, _ uuid.UUID) error {
+	g.calls <- id
+	return nil
+}
 
 type fakeTicker struct{ ch chan time.Time }
 
-func (t fakeTicker) Chan() <-chan time.Time { return t.ch }
-func (fakeTicker) Stop()                    {}
+func (t fakeTicker) Chan() <-chan time.Time {
+	return t.ch
+}
+
+func (fakeTicker) Stop() {
+}
+
 func makePool(t *testing.T, n int, g fakeGateway) *Pool {
 	t.Helper()
 

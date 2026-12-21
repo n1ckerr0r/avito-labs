@@ -48,7 +48,9 @@ func New(repo repository, tx txManager, c canceller, timeout time.Duration, mete
 }
 
 // SetNotifier is configured during startup before requests are served.
-func (s *Service) SetNotifier(n interface{ Publish(Position) }) { s.notifier = n }
+func (s *Service) SetNotifier(n interface{ Publish(Position) }) {
+	s.notifier = n
+}
 
 func (s *Service) Add(ctx context.Context, p Position) (Position, error) {
 	lat, lon := p.Coordinates.Latitude, p.Coordinates.Longitude

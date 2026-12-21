@@ -24,7 +24,9 @@ import (
 
 type noopCancel struct{}
 
-func (noopCancel) Cancel(context.Context, uuid.UUID) {}
+func (noopCancel) Cancel(context.Context, uuid.UUID) {
+}
+
 func TestSavePositionTransaction(t *testing.T) {
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {

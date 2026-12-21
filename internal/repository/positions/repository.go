@@ -18,7 +18,10 @@ import (
 
 type Repository struct{ db *pgxpool.Pool }
 
-func New(db *pgxpool.Pool) *Repository { return &Repository{db} }
+func New(db *pgxpool.Pool) *Repository {
+	return &Repository{db}
+}
+
 func (r *Repository) Save(ctx context.Context, p positionuc.Position) (positionuc.Position, error) {
 	db := postgres.Executor(ctx, r.db)
 

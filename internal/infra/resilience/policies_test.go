@@ -18,8 +18,19 @@ type fakeClock struct {
 	waits []time.Duration
 }
 
-func (f *fakeClock) Now() time.Time          { f.mu.Lock(); defer f.mu.Unlock(); return f.at }
-func (f *fakeClock) advance(d time.Duration) { f.mu.Lock(); defer f.mu.Unlock(); f.at = f.at.Add(d) }
+func (f *fakeClock) Now() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.at
+}
+
+func (f *fakeClock) advance(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.at = f.at.Add(d)
+}
 
 func (f *fakeClock) Wait(ctx context.Context, d time.Duration) error {
 	if ctx.Err() != nil {

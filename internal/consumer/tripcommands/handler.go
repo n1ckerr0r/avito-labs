@@ -27,7 +27,9 @@ type Handler struct {
 	create creator
 }
 
-func New(db *pgxpool.Pool, tx transaction, c creator) *Handler { return &Handler{db, tx, c} }
+func New(db *pgxpool.Pool, tx transaction, c creator) *Handler {
+	return &Handler{db, tx, c}
+}
 
 type coordinate struct {
 	Latitude  *float64 `json:"latitude"`

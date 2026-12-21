@@ -95,7 +95,9 @@ func TestCacheNestedCommandCommit(t *testing.T) {
 
 type cacheCanceller struct{}
 
-func (cacheCanceller) Cancel(context.Context, uuid.UUID) {}
+func (cacheCanceller) Cancel(context.Context, uuid.UUID) {
+}
+
 func TestCacheInvalidatesOnPosition(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := context.Background()

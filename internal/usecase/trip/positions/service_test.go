@@ -33,11 +33,16 @@ func (r *fakeRepo) List(_ context.Context, _ uuid.UUID, _, _ *time.Time, _ int) 
 
 type fakeTx struct{}
 
-func (fakeTx) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+func (fakeTx) Do(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
 
 type fakeCancel struct{ calls int }
 
-func (c *fakeCancel) Cancel(context.Context, uuid.UUID) { c.calls++ }
+func (c *fakeCancel) Cancel(context.Context, uuid.UUID) {
+	c.calls++
+}
+
 func TestAdd(t *testing.T) {
 	r := &fakeRepo{}
 	c := &fakeCancel{}

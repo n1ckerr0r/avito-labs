@@ -41,7 +41,9 @@ func New(db *pgxpool.Pool, tx txManager, c canceller, timeout time.Duration, m m
 	return &Handler{s, logger}, nil
 }
 
-func NewWithService(s *positionuc.Service, logger *slog.Logger) *Handler { return &Handler{s, logger} }
+func NewWithService(s *positionuc.Service, logger *slog.Logger) *Handler {
+	return &Handler{s, logger}
+}
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 	var body struct {

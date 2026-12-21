@@ -70,4 +70,7 @@ func (c *Client) Request(ctx context.Context, trip, driver uuid.UUID) error {
 
 	return nil
 }
-func (c *Client) Close() { c.client.CloseIdleConnections() }
+
+func (c *Client) Close() {
+	c.client.CloseIdleConnections()
+}

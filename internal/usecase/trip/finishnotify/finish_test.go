@@ -19,7 +19,10 @@ func (f finisher) Execute(_ context.Context, id uuid.UUID) (model.Trip, error) {
 
 type publisher struct{ calls int }
 
-func (p *publisher) PublishCompleted(context.Context, model.Trip) { p.calls++ }
+func (p *publisher) PublishCompleted(context.Context, model.Trip) {
+	p.calls++
+}
+
 func TestPublishOnlyAfterSuccess(t *testing.T) {
 	p := &publisher{}
 	id := uuid.New()
