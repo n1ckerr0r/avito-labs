@@ -9,9 +9,11 @@ import (
 )
 
 func TestLoad(t *testing.T) {
+	const shutdownTimeout = "SHUTDOWN_TIMEOUT"
+	const invalid = "invalid"
 	values := map[string]string{
-		"HTTP_ADDR": " :8080 ", "DATABASE_URL": " postgres://localhost/db ",
-		"LOG_LEVEL": " INFO ", "SHUTDOWN_TIMEOUT": "10s",
+		"PUSH_HTTP_URL": "http://localhost:8090", "HTTP_ADDR": " :8080 ", "DATABASE_URL": " postgres://localhost/db ",
+		"LOG_LEVEL": " INFO ", shutdownTimeout: "10s",
 		"DATABASE_MAX_CONNS": "10", "DATABASE_MIN_CONNS": "0",
 		"DATABASE_CONNECT_TIMEOUT": "5s", "DATABASE_QUERY_TIMEOUT": "5s",
 		"DATABASE_MAX_CONN_LIFETIME": "1h", "OTEL_SERVICE_NAME": "trip",
@@ -31,15 +33,19 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, time.Minute, cfg.HTTPIdleTimeout)
 
 	for _, tc := range []struct{ name, value string }{
-		{"HTTP_ADDR", "  "}, {"SHUTDOWN_TIMEOUT", "invalid"}, {"HTTP_WRITE_TIMEOUT", "0s"},
-		{"DATABASE_MAX_CONNS", "0"}, {"DATABASE_MIN_CONNS", "11"},
-		{"OTEL_EXPORTER_OTLP_PROTOCOL", "invalid"}, {"OTEL_TRACES_SAMPLER", "invalid"},
+		{"HTTP_ADDR", "  "},
+		{shutdownTimeout, invalid},
+		{"HTTP_WRITE_TIMEOUT", "0s"},
+		{"DATABASE_MAX_CONNS", "0"},
+		{"DATABASE_MIN_CONNS", "11"},
+		{"OTEL_EXPORTER_OTLP_PROTOCOL", invalid},
+		{"OTEL_TRACES_SAMPLER", invalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(tc.name, tc.value)
 			_, err := Load()
 			require.Error(t, err)
-			if tc.name == "SHUTDOWN_TIMEOUT" {
+			if tc.name == shutdownTimeout {
 				assert.Contains(t, err.Error(), "ShutdownTimeout")
 			} else {
 				assert.Contains(t, err.Error(), tc.name)
