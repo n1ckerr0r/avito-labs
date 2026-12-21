@@ -25,6 +25,7 @@ func TestHandler_Handle(t *testing.T) {
 			uc := NewMocktripFinisher(ctrl)
 			metrics := NewMockmetrics(ctrl)
 			logger := NewMocklogger(ctrl)
+
 			result := expected
 			if err != nil {
 				result = model.Trip{}
@@ -32,10 +33,13 @@ func TestHandler_Handle(t *testing.T) {
 				metrics.EXPECT().IncCompleted(gomock.Any())
 				logger.EXPECT().InfoContext(gomock.Any(), "trip finished", "trip_id", id)
 			}
+
 			uc.EXPECT().Execute(gomock.Any(), id).Return(result, err)
+
 			return finish.New(uc, metrics, logger)
 		}
 	}
+
 	tests := []struct {
 		name   string
 		setup  func(*gomock.Controller) *finish.Handler
@@ -54,15 +58,19 @@ func TestHandler_Handle(t *testing.T) {
 			rec := httptest.NewRecorder()
 			h.Handle(rec, req, id)
 			require.Equal(t, tt.status, rec.Code)
+
 			if tt.code != "" {
 				var problem api.Problem
 				require.NoError(t, json.NewDecoder(rec.Body).Decode(&problem))
 				assert.Equal(t, tt.code, problem.Code)
+
 				if tt.status == http.StatusInternalServerError {
 					assert.NotContains(t, rec.Body.String(), assert.AnError.Error())
 				}
+
 				return
 			}
+
 			var got api.Trip
 			require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 			assert.Equal(t, expected.ID, got.Id)

@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/propagation"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -23,16 +24,14 @@ import (
 	"github.com/n1ckerr0r/avito-labs/internal/config"
 )
 
-// Providers bundles the tracer and meter providers the rest of the service
-// needs, plus a single shutdown hook for both.
+// Providers bundles the tracer and meter providers the rest of the service needs, plus a single shutdown hook for both.
 type Providers struct {
 	TracerProvider trace.TracerProvider
 	MeterProvider  metric.MeterProvider
 	Shutdown       func(context.Context) error
 }
 
-// Setup builds the OTel SDK from cfg. Exporter creation does not dial the
-// collector, so a collector that is down at startup does not fail this call.
+// Setup builds the OTel SDK from cfg. Exporter creation does not dial the collector, so a collector that is down at startup does not fail this call.
 func Setup(ctx context.Context, cfg config.Config) (*Providers, error) {
 	res, err := resource.New(ctx, resource.WithFromEnv(), resource.WithAttributes(semconv.ServiceVersion("dev")))
 	if err != nil {
@@ -65,6 +64,7 @@ func Setup(ctx context.Context, cfg config.Config) (*Providers, error) {
 		sdkmetric.WithResource(res),
 	)
 
+	otel.SetTextMapPropagator(propagation.TraceContext{})
 	otel.SetTracerProvider(tp)
 	otel.SetMeterProvider(mp)
 
@@ -75,11 +75,7 @@ func Setup(ctx context.Context, cfg config.Config) (*Providers, error) {
 	return &Providers{TracerProvider: tp, MeterProvider: mp, Shutdown: shutdown}, nil
 }
 
-// splitEndpoint turns a full URL (as OTEL_EXPORTER_OTLP_ENDPOINT provides it)
-// into a bare host:port and an insecure flag. The OTLP exporters' WithEndpoint
-// (unlike WithEndpointURL) appends the signal-specific path ("/v1/traces",
-// "/v1/metrics") automatically, which is what OTEL_EXPORTER_OTLP_ENDPOINT
-// being signal-agnostic requires.
+// splitEndpoint turns a full URL (as OTEL_EXPORTER_OTLP_ENDPOINT provides it) into a bare host:port and an insecure flag. The OTLP exporters' WithEndpoint (unlike WithEndpointURL) appends the signal-specific path ("/v1/traces", "/v1/metrics") automatically, which is what OTEL_EXPORTER_OTLP_ENDPOINT being signal-agnostic requires.
 func splitEndpoint(endpoint string) (host string, insecure bool, err error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {

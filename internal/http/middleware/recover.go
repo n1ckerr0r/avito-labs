@@ -14,8 +14,7 @@ type logger interface {
 	ErrorContext(ctx context.Context, msg string, args ...any)
 }
 
-// Recover catches panics and responds with 500 internal_error. Place one instance
-// inside tracing to correlate handler panics, and one outside to guard the chain.
+// Recover catches panics and responds with 500 internal_error. Place one instance inside tracing to correlate handler panics, and one outside to guard the chain.
 func Recover(log logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -35,26 +36,56 @@ func run() error {
 		return fmt.Errorf("build container: %w", err)
 	}
 
-	errCh := make(chan error, 1)
-	go func() { errCh <- app.Server.ListenAndServe() }()
+	listener, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		_ = app.Close(context.Background())
+		return fmt.Errorf("listen gRPC: %w", err)
+	}
+
+	type result struct {
+		server string
+		err    error
+	}
+
+	errCh := make(chan result, 2)
+	go func() { errCh <- result{"HTTP", app.Server.ListenAndServe()} }()
+	go func() { errCh <- result{"gRPC", app.GRPC.Serve(listener)} }()
 
 	app.Logger.Info("trip service started", "address", cfg.HTTPAddr)
 
 	var serveErr error
+
 	select {
-	case err := <-errCh:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr = fmt.Errorf("serve HTTP: %w", err)
+	case result := <-errCh:
+		if result.err != nil && !errors.Is(result.err, http.ErrServerClosed) {
+			serveErr = fmt.Errorf("serve %s: %w", result.server, result.err)
 		}
 	case <-signalCtx.Done():
 		app.Logger.Info("shutting down")
 	}
+
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
+
 	shutdownErr := app.Server.Shutdown(shutdownCtx)
 	if shutdownErr != nil {
 		_ = app.Server.Close()
 	}
+
+	app.StopStreams()
+
+	grpcDone := make(chan struct{})
+
+	go func() { app.GRPC.GracefulStop(); close(grpcDone) }()
+
+	select {
+	case <-grpcDone:
+	case <-shutdownCtx.Done():
+		app.GRPC.Stop()
+		<-grpcDone
+	}
+
 	closeErr := app.Close(shutdownCtx)
+
 	return errors.Join(serveErr, shutdownErr, closeErr)
 }

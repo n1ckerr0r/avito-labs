@@ -55,6 +55,7 @@ func cleanupTrip(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+
 		_, _ = pool.Exec(ctx, "DELETE FROM trips WHERE id = $1", id)
 	})
 }
@@ -158,8 +159,7 @@ func TestRepository_IdempotencyKey_ClaimAndComplete(t *testing.T) {
 	assert.Equal(t, tr.ID, existingTripID)
 }
 
-// TestRepository_Create_RollsBackOnError verifies that a failing second
-// insert in the same transaction leaves no trace of the first.
+// TestRepository_Create_RollsBackOnError verifies that a failing second insert in the same transaction leaves no trace of the first.
 func TestRepository_Create_RollsBackOnError(t *testing.T) {
 	pool := newTestPool(t)
 	repo := trip.New(pool)

@@ -1,8 +1,4 @@
-# Пример конфига golangci-lint для сервиса курса.
-# Скопируйте в корень своего репозитория как .golangci.yml.
-#
-# За основу взят обязательный набор линтеров из боевых Go-сервисов, плюс depguard
-# с правилами слоёв из лабораторной работы 2.
+# Linter configuration for the course service.
 
 version: "2"
 
@@ -19,7 +15,7 @@ issues:
 linters:
   default: none
   enable:
-    - depguard        # правила зависимостей между слоями, см. лабораторную работу 2
+    - depguard        # Enforce layer dependencies.
     - errcheck
     - forbidigo
     - gochecknoinits
@@ -33,14 +29,15 @@ linters:
     - prealloc
     - revive
     - staticcheck
+    - testifylint
     - unconvert
     - unparam
     - unused
     - whitespace
+    - wsl_v5
 
   settings:
-    # Слои: домен ничего не знает про инфраструктуру, usecase не знает про транспорт.
-    # Так правило перестаёт быть договорённостью и становится частью сборки.
+    # Enforce architecture boundaries between domain, use cases, and infrastructure.
     depguard:
       rules:
         domain:
@@ -48,33 +45,36 @@ linters:
             - "**/internal/domain/**"
           deny:
             - pkg: net/http
-              desc: домен не знает про транспорт
+              desc: domain does not depend on transport
             - pkg: github.com/go-chi/chi
-              desc: домен не знает про роутер
+              desc: domain does not depend on the router
             - pkg: github.com/jackc/pgx
-              desc: домен не знает про бд
+              desc: domain does not depend on the database
             - pkg: github.com/Masterminds/squirrel
-              desc: домен не строит SQL
+              desc: domain does not build SQL
             - pkg: go.opentelemetry.io/otel
-              desc: домен не знает про телеметрию
+              desc: domain does not depend on telemetry
         usecase:
           files:
             - "**/internal/usecase/**"
           deny:
             - pkg: net/http
-              desc: usecase не знает про транспорт
+              desc: use case does not depend on transport
             - pkg: github.com/go-chi/chi
-              desc: usecase не знает про роутер
+              desc: use case does not depend on the router
             - pkg: github.com/jackc/pgx
-              desc: usecase работает через интерфейсы, а не через драйвер бд
+              desc: use case depends on interfaces, not the database driver
             - pkg: github.com/Masterminds/squirrel
-              desc: usecase не строит SQL
+              desc: use case does not build SQL
 
-    # Запрещает обращения через идентификатор с подчёркиванием, поэтому пакеты
-    # называем без snake_case: internal/adapter/http, а не internal/adapter/http_server.
+    # Package identifiers must not use snake_case.
     forbidigo:
       forbid:
         - pattern: ^[A-Za-z0-9]{1,}_.*\.
+
+    testifylint:
+      disable:
+        - require-error
 
     revive:
       rules:
@@ -98,7 +98,7 @@ linters:
       - third_party$
       - builtin$
       - examples$
-      # сгенерированный по OpenAPI и protobuf код не линтуем
+      # Exclude generated OpenAPI and protobuf code.
       - api/
       - gen/
 

@@ -8,9 +8,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// NewLogger builds a JSON slog.Logger that adds trace_id/span_id to any
-// record logged within a recording span. levelName is one of debug, info,
-// warn, error, validated by config.Load.
+// NewLogger builds a JSON slog.Logger that adds trace_id/span_id to any record logged within a recording span. levelName is one of debug, info, warn, error, validated by config.Load.
 func NewLogger(levelName string) *slog.Logger {
 	return slog.New(&spanContextHandler{Handler: slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: parseLevel(levelName)})})
 }

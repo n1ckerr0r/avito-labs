@@ -21,7 +21,9 @@ type captureLogger struct {
 	args     [][]any
 }
 
-func (l *captureLogger) InfoContext(context.Context, string, ...any) {}
+func (l *captureLogger) InfoContext(context.Context, string, ...any) {
+}
+
 func (l *captureLogger) ErrorContext(ctx context.Context, msg string, args ...any) {
 	l.contexts = append(l.contexts, ctx)
 	l.messages = append(l.messages, msg)
@@ -30,11 +32,16 @@ func (l *captureLogger) ErrorContext(ctx context.Context, msg string, args ...an
 
 func TestRecoverCorrelatesHandlerPanic(t *testing.T) {
 	tp := sdktrace.NewTracerProvider()
+
 	t.Cleanup(func() { assert.NoError(t, tp.Shutdown(context.Background())) })
+
 	log := &captureLogger{}
+
 	var handlerSpan trace.SpanContext
+
 	handler := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		handlerSpan = trace.SpanContextFromContext(r.Context())
+
 		panic("test panic")
 	})
 	chain := middleware.Recover(log)(otelhttp.NewMiddleware("test", otelhttp.WithTracerProvider(tp))(middleware.Logging(log)(middleware.Recover(log)(handler))))
@@ -44,6 +51,7 @@ func TestRecoverCorrelatesHandlerPanic(t *testing.T) {
 	require.NotEmpty(t, log.messages)
 	assert.Equal(t, "panic recovered", log.messages[0])
 	require.True(t, handlerSpan.IsValid())
+
 	got := trace.SpanContextFromContext(log.contexts[0])
 	assert.Equal(t, handlerSpan.TraceID(), got.TraceID())
 	assert.Equal(t, handlerSpan.SpanID(), got.SpanID())

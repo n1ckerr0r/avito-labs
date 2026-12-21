@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -9,8 +10,11 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	const shutdownTimeout = "SHUTDOWN_TIMEOUT"
-	const invalid = "invalid"
+	const (
+		shutdownTimeout = "SHUTDOWN_TIMEOUT"
+		invalid         = "invalid"
+	)
+
 	values := map[string]string{
 		"PUSH_HTTP_URL": "http://localhost:8090", "HTTP_ADDR": " :8080 ", "DATABASE_URL": " postgres://localhost/db ",
 		"LOG_LEVEL": " INFO ", shutdownTimeout: "10s",
@@ -43,13 +47,45 @@ func TestLoad(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(tc.name, tc.value)
+
 			_, err := Load()
 			require.Error(t, err)
+
 			if tc.name == shutdownTimeout {
 				assert.Contains(t, err.Error(), "ShutdownTimeout")
 			} else {
 				assert.Contains(t, err.Error(), tc.name)
 			}
+		})
+	}
+}
+
+func TestResilienceValidation(t *testing.T) {
+	valid := Config{
+		KafkaPublishTimeout: time.Second, PushRetryMaxAttempts: 3, PushBackoffInitial: time.Millisecond,
+		PushBackoffMax: time.Second, PushBackoffMultiplier: 2, PushBackoffJitter: .2,
+		PushRateLimitRPS: 10, PushRateLimitBurst: 2, PushTaskTimeout: time.Second,
+		PushBreakerFailures: 2, PushBreakerSuccesses: 1, PushBreakerPause: time.Second,
+		CacheShards: 4, CacheMaxEntries: 100, CacheTTL: time.Second,
+	}
+	require.NoError(t, valid.validateResilience())
+
+	for _, tt := range []struct {
+		name   string
+		change func(*Config)
+	}{
+		{"PUSH_RETRY_MAX_ATTEMPTS", func(c *Config) { c.PushRetryMaxAttempts = 0 }},
+		{"PUSH_BACKOFF_MAX", func(c *Config) { c.PushBackoffMax = time.Nanosecond }},
+		{"PUSH_BACKOFF_JITTER", func(c *Config) { c.PushBackoffJitter = 2 }},
+		{"PUSH_RATE_LIMIT_RPS", func(c *Config) { c.PushRateLimitRPS = 0 }},
+		{"PUSH_BACKOFF_MULTIPLIER", func(c *Config) { c.PushBackoffMultiplier = math.NaN() }},
+		{"CACHE_MAX_ENTRIES", func(c *Config) { c.CacheMaxEntries = 1 }},
+		{"CACHE_TTL", func(c *Config) { c.CacheTTL = 0 }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := valid
+			tt.change(&cfg)
+			require.ErrorContains(t, cfg.validateResilience(), tt.name)
 		})
 	}
 }

@@ -18,6 +18,7 @@ import (
 func TestUsecase_Execute(t *testing.T) {
 	id := uuid.MustParse("00000000-0000-4000-8000-000000000001")
 	expected := model.Trip{ID: id, UserID: uuid.New(), Price: 500, Status: string(trip.StatusActive)}
+
 	tests := []struct {
 		name    string
 		setup   func(*gomock.Controller) *get.Usecase
@@ -27,28 +28,33 @@ func TestUsecase_Execute(t *testing.T) {
 		{name: "found", setup: func(ctrl *gomock.Controller) *get.Usecase {
 			repo := NewMocktripRepository(ctrl)
 			repo.EXPECT().Get(gomock.Any(), id).Return(expected, nil)
+
 			return get.New(repo, time.Second)
 		}, want: expected},
 		{name: "not found", setup: func(ctrl *gomock.Controller) *get.Usecase {
 			repo := NewMocktripRepository(ctrl)
 			repo.EXPECT().Get(gomock.Any(), id).Return(model.Trip{}, trip.ErrTripNotFound)
+
 			return get.New(repo, time.Second)
 		}, wantErr: trip.ErrTripNotFound},
 		{name: "repository error", setup: func(ctrl *gomock.Controller) *get.Usecase {
 			repo := NewMocktripRepository(ctrl)
 			repo.EXPECT().Get(gomock.Any(), id).Return(model.Trip{}, assert.AnError)
+
 			return get.New(repo, time.Second)
 		}, wantErr: assert.AnError},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			uc := tt.setup(gomock.NewController(t))
+
 			got, err := uc.Execute(context.Background(), id)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 			} else {
 				require.NoError(t, err)
 			}
+
 			assert.Equal(t, tt.want, got)
 		})
 	}

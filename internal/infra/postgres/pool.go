@@ -17,10 +17,7 @@ import (
 
 type txKey struct{}
 
-// OpenPool creates a PostgreSQL connection pool and verifies it with Ping.
-// tp and mp instrument every query with otelpgx: a span and a
-// db.client.operation.duration measurement per call, without the repository
-// knowing telemetry exists.
+// OpenPool creates a PostgreSQL connection pool and verifies it with Ping. tp and mp instrument every query with otelpgx: a span and a db.client.operation.duration measurement per call, without the repository knowing telemetry exists.
 func OpenPool(ctx context.Context, cfg config.Config, tp trace.TracerProvider, mp metric.MeterProvider) (*pgxpool.Pool, error) {
 	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
